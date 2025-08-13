@@ -7,12 +7,15 @@ import io
 
 app = FastAPI()
 
-def process_video(input_bytes, speed=1.5):
-    """
-    Process video to change playback speed and compress.
-    """
+@app.post("/process_video")
+async def process_video_endpoint(file: UploadFile = File(...), speed: float = 1.5):
+    if not (0.25 <= speed <= 4.0):
+        raise HTTPException(status_code=400, detail="Speed must be between 0.25x and 4x.")
+
+    # Save uploaded file
+    video_bytes = await file.read()
     with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as tmp_input:
-        tmp_input.write(input_bytes)
+        tmp_input.write(video_bytes)
         input_path = tmp_input.name
 
     output_path = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4").name
@@ -38,28 +41,13 @@ def process_video(input_bytes, speed=1.5):
         raise HTTPException(status_code=500, detail="Video processing failed.")
 
     with open(output_path, "rb") as f:
-        output_data = f.read()
+        processed_data = f.read()
 
     os.remove(input_path)
     os.remove(output_path)
 
-    return output_data
-
-
-@app.post("/process_video")
-async def upload_video(file: UploadFile = File(...), speed: float = 1.5):
-    """
-    Upload a video file and return processed video.
-    """
-    if not (0.25 <= speed <= 4.0):
-        raise HTTPException(status_code=400, detail="Speed must be between 0.25x and 4x.")
-
-    video_bytes = await file.read()
-    processed_video = process_video(video_bytes, speed)
-
     return StreamingResponse(
-        io.BytesIO(processed_video),
+        io.BytesIO(processed_data),
         media_type="video/mp4",
         headers={"Content-Disposition": "attachment; filename=processed_video.mp4"}
     )
-
